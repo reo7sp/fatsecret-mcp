@@ -1,0 +1,44 @@
+services:
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://fatsecret@postgres:5432/fatsecret?sslmode=disable
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      REDIS_URL: redis://redis:6379/0
+      SESSION_KEY: ${SESSION_KEY:?Set SESSION_KEY to 32 bytes encoded as Base64}
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-https://fatsecret-mcp.oleg.rocks/mcp}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FATSECRET_MCP_PORT:-8000}:8000"
+
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: fatsecret
+      POSTGRES_USER: fatsecret
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fatsecret", "-d", "fatsecret"]
+      interval: 3s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 8
+
+volumes:
+  postgres:

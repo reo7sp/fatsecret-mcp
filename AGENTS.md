@@ -1,0 +1,20 @@
+- Follow the [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md).
+- Keep repositories inside their owning domain. Other domains use its usecase.
+- Pass constructor dependencies as explicit parameters. Reserve configuration structs for settings.
+- Name repository and usecase dependency fields, constructor parameters, and local variables with their role and the suffix `Repo` or `Usecase`, for example `diaryRepo`, `writeLockRepo`, and `foodUsecase`.
+- Order CRUD methods and registrations as Create, List, Get, Update, Delete. Keep separate entities in separate groups. Put Search in a separate group after the relevant CRUD group, followed by any related lookup methods such as portion lookup.
+- Name operation-specific structs after the method, using `<Method>Request` and `<Method>Response`. If a usecase and repository in the same package need different structs for the same operation, prefix the repository type with `Repository`.
+- Place each operation's Request and Response structs immediately above its method. Keep supporting types next to the operation that uses them.
+- For operations with multiple inputs, pass one named request struct after the context. Apply this across domain usecases, repositories, clients, and handlers. Keep signatures required by external interfaces.
+- Pass Request and Response structs by value. Use pointers for optional fields where absence has meaning.
+- Keep request validation, normalization, and typed date parsing on the request or input type. Use a value-receiver `Validate() error` for checks alone and a pointer-receiver `ValidateAndNormalize() error` when checks also trim or default fields. Normalize the local copy of the input and preserve caller-owned optional values. Keep these methods free of I/O. Check rules that depend on stored or remote data when that data is available.
+- Group private methods with the type that owns the HTTP operation, form, or domain data. Keep standalone functions for independent operations.
+- Inline field-only conversions at their call sites.
+- Put each field of a multiline composite literal on its own line.
+- Separate logical blocks with blank lines. Leave a blank line before the final return of a function or method when other statements precede it. A body with only a return does not need a blank line.
+- Assign errors on their own line before checking them. Use `err := operation()` followed by `if err != nil`.
+- Wrap propagated errors with `fmt.Errorf("target: operation: %w", err)`. Name where the error occurred first, then what failed. Include a relevant table, endpoint, or entity ID when available. Wrap calls that return errors explicitly, even when forwarding to another layer. Keep sensitive details out of errors returned to clients.
+- Mark errors the caller can correct with `requesterror.Message`. At HTTP and MCP boundaries, log unexpected errors and return a generic message. Keep internal causes out of partial results too.
+- Name each Go test file `xxx_test.go` after an existing `xxx.go` in the same directory. Name generated mock files `xxx_mock_test.go` after the source file that declares the mocked interface.
+- Use `testify/require` and `testify/assert` for test assertions.
+- Use `github.com/golang/mock/gomock` for mock expectations and `go generate` to regenerate the mocks.

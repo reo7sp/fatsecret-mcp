@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>{{.Title}}</title>
+	<link rel="stylesheet" href="/assets/session.css">
+</head>
+<body>
+	<main aria-labelledby="page-title">
+		<h1 id="page-title">{{.Title}}</h1>
+		{{if .Description}}<p>{{.Description}}</p>{{end}}
+		{{if .ShowForm}}
+		<p>Paste the Cookie header from your FatSecret diary.</p>
+		<form method="post" autocomplete="off">
+			{{if .InteractionToken}}<input type="hidden" name="interaction_token" value="{{.InteractionToken}}">{{end}}
+			<label for="cookie_header">Full Cookie header</label>
+			<input type="password" id="cookie_header" name="cookie_header" autocomplete="off" spellcheck="false" maxlength="8192" required{{if .InvalidCookie}} aria-invalid="true" aria-describedby="cookie-error"{{end}}>
+			{{if .InvalidCookie}}<p id="cookie-error" role="alert">This FatSecret session is invalid or expired. Sign in again and paste a fresh Cookie header.</p>{{end}}
+			<button type="submit">Save FatSecret session</button>
+		</form>
+		<details>
+			<summary>Where do I find my Cookie header?</summary>
+			<ol>
+				<li>Open your diary on foods.fatsecret.com and sign in.</li>
+				<li>Open the <strong>Network</strong> tab in developer tools and reload the diary.</li>
+				<li>Select the diary request. Under <strong>Request Headers</strong>, copy the full <strong>Cookie</strong> value.</li>
+			</ol>
+		</details>
+		{{if .ShowSignOut}}
+		<form class="sign-out" method="post">
+			<button type="submit" name="action" value="remove">Remove cookie and sign out</button>
+		</form>
+		{{end}}
+		{{end}}
+	</main>
+</body>
+</html>
