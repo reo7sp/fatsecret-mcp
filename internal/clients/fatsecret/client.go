@@ -29,6 +29,7 @@ const (
 	fatSecretHost       = "foods.fatsecret.com"
 	maxPageBytes        = 4 << 20
 	ErrRateLimitTimeout = requesterror.Message("FatSecret request timed out in the rate-limit queue.")
+	errRateLimited      = requesterror.Message("FatSecret is rate limiting requests (HTTP 429). Please try again later.")
 )
 
 var (
@@ -74,6 +75,52 @@ type rateLimitedTransport struct {
 }
 
 func (t *rateLimitedTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	response, err := t.send(request)
+	if err != nil {
+		return nil, fmt.Errorf("FatSecret HTTP transport: first attempt: %w", err)
+	}
+	// FatSecret also uses GET for diary deletion.
+	if response.StatusCode != http.StatusTooManyRequests || request.Method != http.MethodGet || isDeleteEntry(request.URL) {
+		return response, nil
+	}
+
+	delay := retryDelay(response.Header.Get("Retry-After"))
+	ctx := request.Context()
+	if deadline, ok := ctx.Deadline(); ok && delay >= time.Until(deadline) {
+		return response, nil
+	}
+	response.Body.Close()
+
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return nil, fmt.Errorf("FatSecret HTTP transport: wait after HTTP 429: %w", context.Cause(ctx))
+	case <-timer.C:
+	}
+
+	response, err = t.send(request.Clone(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("FatSecret HTTP transport: retry after HTTP 429: %w", err)
+	}
+
+	return response, nil
+}
+
+func retryDelay(value string) time.Duration {
+	seconds, err := strconv.ParseUint(value, 10, 32)
+	if err == nil {
+		return time.Duration(seconds) * time.Second
+	}
+	when, err := http.ParseTime(value)
+	if err == nil {
+		return max(0, time.Until(when))
+	}
+
+	return time.Second
+}
+
+func (t *rateLimitedTransport) send(request *http.Request) (*http.Response, error) {
 	ctx := request.Context()
 	err := t.wait(ctx)
 	if err != nil {
@@ -1155,6 +1202,9 @@ func (c *pageClient) fetchPage(ctx context.Context, request fetchPageRequest) (h
 	if response.Request.URL.Path == "/Auth.aspx" || (locationErr == nil && location.Path == "/Auth.aspx") ||
 		status == http.StatusUnauthorized || status == http.StatusForbidden {
 		return htmlPage{}, ErrSessionExpired
+	}
+	if status == http.StatusTooManyRequests {
+		return htmlPage{}, errRateLimited
 	}
 	if status < 200 || status >= 300 {
 		return htmlPage{}, fmt.Errorf("%s request to FatSecret returned HTTP %d", request.Method, status)

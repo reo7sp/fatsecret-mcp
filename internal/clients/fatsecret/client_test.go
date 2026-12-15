@@ -1234,3 +1234,58 @@ func TestParseAmountAcceptsFractionsAndRejectsNonFiniteValues(t *testing.T) {
 		})
 	}
 }
+
+func TestRateLimitedPages(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		method     string
+		action     string
+		retryAfter string
+		delay      time.Duration
+		recover    bool
+	}{
+		{name: "seconds", method: http.MethodGet, retryAfter: "2", delay: 2 * time.Second, recover: true},
+		{name: "missing header", method: http.MethodGet, delay: time.Second, recover: true},
+		{name: "still limited", method: http.MethodGet, delay: time.Second},
+		{name: "beyond deadline", method: http.MethodGet, retryAfter: "60"},
+		{name: "save", method: http.MethodPost},
+		{name: "delete", method: http.MethodGet, action: "deleteentry"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				calls := 0
+				client := NewClient(Config{HTTPTimeout: 5 * time.Second}, testTransport(func(request *http.Request) (*http.Response, error) {
+					calls++
+					response := htmlResponse(request, "")
+					if calls == 1 || !test.recover {
+						response.StatusCode = http.StatusTooManyRequests
+						response.Header = http.Header{"Retry-After": {test.retryAfter}}
+					}
+
+					return response, nil
+				}))
+				session, err := client.newPageClient("")
+				require.NoError(t, err)
+				start := time.Now()
+				_, err = session.fetchPage(t.Context(), fetchPageRequest{
+					Method: test.method,
+					URL: diaryDay(100).url(url.Values{
+						"pa":     {"fj"},
+						"action": {test.action},
+					}),
+				})
+				if test.recover {
+					require.NoError(t, err)
+				} else {
+					require.ErrorIs(t, err, errRateLimited)
+				}
+				require.Equal(t, test.delay, time.Since(start))
+				if test.delay > 0 {
+					require.Equal(t, 2, calls)
+				} else {
+					require.Equal(t, 1, calls)
+				}
+			})
+		})
+	}
+}
